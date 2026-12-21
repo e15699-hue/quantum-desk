@@ -99,7 +99,17 @@ function card(s,custom){
   %B 位置 <b>${fmt(s.pct_b,2)}</b><br>
   EMA200 <b>${fmt(s.ema200,d)}（價在${s.trend_side==="long"?"上":"下"}方）</b><br>
   ADX <b>${fmt(s.adx,1)}${s.adx>=25?"（趨勢夠強）":"（<25 不做）"}</b>　帶寬 <b>${fmt(s.bandwidth*100,1)}%${s.bandwidth<0.14?"":"（≥14% 不做）"}</b><br>
-  停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>
+  <div style="display:flex;gap:8px;margin:8px 0">
+    <div style="flex:1;background:#0f2a1c;border:1px solid #1f6b45;border-radius:10px;padding:8px;text-align:center">
+      <div style="color:var(--green);font-weight:700">做多止盈點</div>
+      <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1+0.6*s.stop_dist_pct/100),2)}</div>
+      <div style="color:var(--muted);font-size:.82em">停損 ${fmt(s.price*(1-s.stop_dist_pct/100),2)}</div></div>
+    <div style="flex:1;background:#2a1218;border:1px solid #7a2436;border-radius:10px;padding:8px;text-align:center">
+      <div style="color:var(--red);font-weight:700">做空止盈點</div>
+      <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1-0.6*s.stop_dist_pct/100),2)}</div>
+      <div style="color:var(--muted);font-size:.82em">停損 ${fmt(s.price*(1+s.stop_dist_pct/100),2)}</div></div>
+  </div>
+  停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>（止盈=現價±0.6R，依方向）
   </div>
   <div class="rows">先到止盈機率　做多 <b style="float:none;color:var(--green)">${pct(s.prob_long_tp)}</b>　做空 <b style="float:none;color:var(--red)">${pct(s.prob_short_tp)}</b></div>
   <div class="probbar"><div class="pl" style="width:${(s.prob_long_tp||0)*100}%"></div><div class="ps" style="width:${(s.prob_short_tp||0)*100}%"></div></div>
