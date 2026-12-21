@@ -96,6 +96,28 @@ def atr_series(candles, period=14):
     return out
 
 
+def adx_series(candles, period=14):
+    n = len(candles)
+    out = [None] * n
+    trs, pdm, mdm = [], [], []
+    for i in range(1, n):
+        c, prev = candles[i], candles[i - 1]
+        trs.append(max(c["h"] - c["l"], abs(c["h"] - prev["c"]),
+                       abs(c["l"] - prev["c"])))
+        up, dn = c["h"] - prev["h"], prev["l"] - c["l"]
+        pdm.append(up if up > dn and up > 0 else 0.0)
+        mdm.append(dn if dn > up and dn > 0 else 0.0)
+    dxs = []
+    for i in range(period, len(trs)):
+        tr = sum(trs[i - period:i]) or 1e-9
+        pdi = 100 * sum(pdm[i - period:i]) / tr
+        mdi = 100 * sum(mdm[i - period:i]) / tr
+        dxs.append(100 * abs(pdi - mdi) / (pdi + mdi) if pdi + mdi else 0)
+        if len(dxs) >= period:
+            out[i + 1] = statistics.fmean(dxs[-period:])
+    return out
+
+
 def evaluate(code, name, candles):
     closes = [c["c"] for c in candles]
     n = len(closes)
@@ -121,10 +143,13 @@ def evaluate(code, name, candles):
             for m, s in zip(macd, signal_line)]
     rsi = rsi_series(closes)
     atr = atr_series(candles)
+    adx = adx_series(candles)
 
     def signal_at(i):
         if i < 2 or None in (pct_b[i], pct_b[i - 1], hist[i], hist[i - 1],
-                             rsi[i], ema200[i]):
+                             ema200[i], adx[i]):
+            return None
+        if adx[i] < 25:  # v2: 趨勢強度不足不做（消融驗證）
             return None
         side = None
         if pct_b[i - 1] <= 0 < pct_b[i]:
@@ -140,10 +165,6 @@ def evaluate(code, name, candles):
             return None
         if side == "short" and not hist[i] < hist[i - 1]:
             return None
-        if side == "long" and rsi[i] > 65:
-            return None
-        if side == "short" and rsi[i] < 35:
-            return None
         return side
 
     i_form, i_closed = n - 1, n - 2
@@ -156,6 +177,10 @@ def evaluate(code, name, candles):
             near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
         if trend_side == "short" and pct_b[i] >= 0.95:
             near = "做空接近：貼上軌，等收回軌內＋MACD柱轉下"
+    # v2: 做空 pooled 期望為負，降級為觀察，不列進場訊號
+    if sig_closed == "short" or sig_form == "short":
+        near = "空方觀察（低信心）：條件成立但歷史期望為負，不建議進場"
+        sig_closed = sig_form = None
     status = ("signal_closed" if sig_closed else
               "signal_forming" if sig_form else
               "near" if near else "none")
@@ -173,7 +198,7 @@ def evaluate(code, name, candles):
             if pct_b[j] is None or abs(pct_b[j] - pct_b[i]) > 0.15:
                 continue
             entry = closes[j]
-            tp = entry * (1 + (2 * stop_pct / 100) * direction)
+            tp = entry * (1 + (2.5 * stop_pct / 100) * direction)
             sl = entry * (1 - (stop_pct / 100) * direction)
             total += 1
             for k in range(j + 1, min(j + 21, n)):
@@ -201,7 +226,7 @@ def evaluate(code, name, candles):
             candles[i]["ts"] / 1000, datetime.timezone.utc).isoformat(),
         "upper": upper[i], "mid": mid[i], "lower": lower[i],
         "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
-        "rsi": rsi[i], "macd_hist": hist[i],
+        "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
         "stop_dist_pct": round(stop_pct, 2),
         "prob_long_tp": prob(1), "prob_short_tp": prob(-1),
         "series": series,

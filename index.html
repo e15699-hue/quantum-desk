@@ -43,7 +43,7 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 <body>
 <header>
 <h1>Quantum <span>Desk</span> 布林反轉延續</h1>
-<div class="sub">日線策略：刺穿布林軌收回＝反轉確認，只做與 EMA200 大趨勢同向的一邊，MACD 柱轉向確認。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
+<div class="sub">日線策略 v2：刺穿布林下軌收回＝反轉確認，價在 EMA200 上方＋MACD 柱轉上＋ADX≥25 才做多；做空歷史期望為負，僅列觀察。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
 </header>
 <main>
 <div class="toolbar">
@@ -56,8 +56,8 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 <div class="grid" id="grid"></div>
 <div class="rule">
 <b>怎麼看：</b>綠框＝做多訊號、紅框＝做空訊號、黃框＝接近訊號（貼軌等收回確認）。「確認訊號」是日線收盤成立、次日開盤進場；「盤中預警」是今天的日 K 形成中，收盤前可能消失。<br>
-<b>出場參考：</b>停損 1.6×ATR、止盈 2R、浮盈 +1R 後移動停損、20 日時間停損。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
-<b>回測（2023-08～2026-12 日線）：</b>BTC 11 筆勝率 63.6%、期望 +0.25R；0050 7 筆勝率 57.1%。樣本小、一年約 3 筆，不保證未來獲利，請自行評估風險。
+<b>出場參考：</b>停損 1.6×ATR、止盈 2.5R、浮盈 +1R 後移動停損、20 日時間停損。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
+<b>回測（14 標的長歷史 pooled，扣成本）：</b>v2 做多 155 筆勝率 58.1%、期望 +0.24R（訓練/驗證段皆正）；做空期望為負已降級觀察。不保證未來獲利，請自行評估風險。
 </div>
 </main>
 <script>
@@ -98,7 +98,7 @@ function card(s,custom){
   布林上/中/下軌 <b>${fmt(s.upper,d)} / ${fmt(s.mid,d)} / ${fmt(s.lower,d)}</b><br>
   %B 位置 <b>${fmt(s.pct_b,2)}</b><br>
   EMA200 <b>${fmt(s.ema200,d)}（價在${s.trend_side==="long"?"上":"下"}方）</b><br>
-  RSI <b>${fmt(s.rsi,1)}</b>　MACD柱 <b>${fmt(s.macd_hist,2)}</b><br>
+  ADX <b>${fmt(s.adx,1)}${s.adx>=25?"（趨勢夠強）":"（<25 不做）"}</b>　MACD柱 <b>${fmt(s.macd_hist,2)}</b><br>
   停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>
   </div>
   <div class="rows">先到止盈機率　做多 <b style="float:none;color:var(--green)">${pct(s.prob_long_tp)}</b>　做空 <b style="float:none;color:var(--red)">${pct(s.prob_short_tp)}</b></div>
