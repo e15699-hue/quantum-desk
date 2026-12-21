@@ -122,11 +122,25 @@ function render(){
 }
 async function loadData(){
   try{
-    const r=await fetch("data.json?t="+Date.now());const data=await r.json();
+    const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});const data=await r.json();
     serverSymbols=data.symbols;
+    window._srvAdx={};serverSymbols.forEach(s=>window._srvAdx[s.code]=s.adx);
     document.getElementById("updated").textContent=new Date(data.updated_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false});
   }catch(e){document.getElementById("updated").textContent="讀取失敗，稍後再試";}
   render();
+  // 刷新即更新：加密標的瀏覽器直連 Coinbase 即時重算（60 秒內不重複抓，避免負載）
+  const last=+sessionStorage.getItem("qd_live_ts")||0;
+  if(Date.now()-last>60000){
+    sessionStorage.setItem("qd_live_ts",Date.now());
+    for(const s of serverSymbols.filter(x=>/-(USD|USDT|TWD)$/.test(x.code))){
+      try{const live=await computeCrypto(s.code,s.name);
+        Object.assign(s,live,{prob_long_tp:s.prob_long_tp,prob_short_tp:s.prob_short_tp,adx:s.adx});
+        if(s.adx<25&&(s.status==="signal_closed"||s.status==="signal_forming")){s.status="none";}
+        render();
+      }catch(e){}
+    }
+    document.getElementById("updated").textContent+="（加密已即時刷新 "+new Date().toLocaleTimeString("zh-TW",{hour12:false})+"）";
+  }
 }
 // ---- browser-side compute for crypto custom symbols (Coinbase CORS ok) ----
 function ema(vals,p){const k=2/(p+1);let cur=null;return vals.map((v,i)=>{cur=cur==null?v:v*k+cur*(1-k);return i>=p-1?cur:null;});}
@@ -153,8 +167,8 @@ async function computeCrypto(code,name){
     if(side!==(closes[i]>ema200[i]?"long":"short"))return null;
     if(side==="long"&&!(hist[i]>hist[i-1]))return null;
     if(side==="short"&&!(hist[i]<hist[i-1]))return null;
-    if(side==="long"&&rsi[i]>65)return null;
-    if(side==="short"&&rsi[i]<35)return null;return side;};
+    const bw=(upper[i]-lower[i])/mid[i];if(bw>=0.14)return null;
+    return side;};
   const i=n-1,sigC=signalAt(n-2),sigF=signalAt(i);
   const trend=closes[i]>ema200[i]?"long":"short";
   let near=null;
@@ -162,7 +176,7 @@ async function computeCrypto(code,name){
   if(trend==="short"&&pctB[i]>=0.95)near="做空接近：貼上軌，等收回軌內＋MACD柱轉下";
   return {code,name,status:sigC?"signal_closed":sigF?"signal_forming":near?"near":"none",
     side:sigC||sigF||trend,near,price:closes[i],upper:upper[i],mid:mid[i],lower:lower[i],
-    pct_b:pctB[i],ema200:ema200[i],trend_side:trend,rsi:rsi[i],macd_hist:hist[i],
+    pct_b:pctB[i],ema200:ema200[i],trend_side:trend,rsi:rsi[i],macd_hist:hist[i],adx:window._srvAdx?.[code]??25,bandwidth:(upper[i]-lower[i])/mid[i],
     stop_dist_pct:Math.min(Math.max(1.6*(atr[i]||0),closes[i]*0.008),closes[i]*0.06)/closes[i]*100,
     prob_long_tp:null,prob_short_tp:null,
     series:candles.slice(-180).map((c,j)=>({ts:c.ts,c:c.c,u:upper[n-180+j],m:mid[n-180+j],l:lower[n-180+j]}))};
