@@ -1,0 +1,1 @@
+{"_說明":"在這裡增減標的，存檔後 GitHub Actions 會在下一個排程自動抓價更新網站。格式範例：加密貨幣 BTC-USD / ETH-USD（Coinbase）；台股 0050.TW / 2330.TW；美股 AAPL / NVDA；黃金 GC=F；石油 CL=F（Yahoo）。","symbols":[{"code":"BTC-USD","name":"比特幣"},{"code":"ETH-USD","name":"以太幣"},{"code":"0050.TW","name":"元大台灣50"},{"code":"2330.TW","name":"台積電"},{"code":"GC=F","name":"黃金期貨"},{"code":"CL=F","name":"原油期貨"}]}

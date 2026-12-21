@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Quantum Desk 自動更新：抓 symbols.json 標的日線，算布林反轉延續訊號，
+寫出 data.json。由 GitHub Actions 每 15 分鐘執行，也可本機手動跑。
+資料源：加密貨幣 Coinbase 公開 API；股票/期貨 Yahoo Finance chart API。
+"""
+import datetime
+import json
+import math
+import statistics
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+UA = {"User-Agent": "Mozilla/5.0"}
+CRYPTO_SUFFIX = ("-USD", "-USDT", "-TWD")
+
+
+def fetch_coinbase(code, days=500):
+    end = datetime.datetime.now(datetime.timezone.utc)
+    start = end - datetime.timedelta(days=days)
+    rows = {}
+    cur = start
+    while cur < end:
+        nxt = min(end, cur + datetime.timedelta(days=300))
+        url = (f"https://api.exchange.coinbase.com/products/{code}/candles"
+               f"?granularity=86400&start={cur:%Y-%m-%dT%H:%M:%SZ}"
+               f"&end={nxt:%Y-%m-%dT%H:%M:%SZ}")
+        with urllib.request.urlopen(
+                urllib.request.Request(url, headers=UA), timeout=30) as r:
+            data = json.load(r)
+        for ts, lo, hi, op, cl, vol in data:
+            rows[ts] = {"ts": ts * 1000, "o": op, "h": hi, "l": lo,
+                        "c": cl, "v": vol}
+        cur = nxt
+        time.sleep(0.3)
+    return [rows[k] for k in sorted(rows)]
+
+
+def fetch_yahoo(code, days=900):
+    end = datetime.datetime.now(datetime.timezone.utc)
+    start = end - datetime.timedelta(days=days)
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           f"{urllib.parse.quote(code)}?period1={int(start.timestamp())}"
+           f"&period2={int(end.timestamp())}&interval=1d")
+    with urllib.request.urlopen(
+            urllib.request.Request(url, headers=UA), timeout=30) as r:
+        data = json.load(r)
+    res = data["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    out = []
+    for i, ts in enumerate(res["timestamp"]):
+        if q["close"][i] is None:
+            continue
+        out.append({"ts": ts * 1000, "o": q["open"][i], "h": q["high"][i],
+                    "l": q["low"][i], "c": q["close"][i],
+                    "v": q["volume"][i] or 0})
+    return out
+
+
+def ema_series(values, period):
+    k = 2 / (period + 1)
+    out = [None] * len(values)
+    cur = None
+    for i, v in enumerate(values):
+        cur = v if cur is None else v * k + cur * (1 - k)
+        if i >= period - 1:
+            out[i] = cur
+    return out
+
+
+def rsi_series(closes, period=14):
+    out = [None] * len(closes)
+    gains, losses = [], []
+    for i in range(1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        gains.append(max(d, 0.0))
+        losses.append(max(-d, 0.0))
+        if i >= period:
+            ag = statistics.fmean(gains[-period:])
+            al = statistics.fmean(losses[-period:])
+            out[i] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
+    return out
+
+
+def atr_series(candles, period=14):
+    out = [None] * len(candles)
+    trs = []
+    for i in range(1, len(candles)):
+        c, p = candles[i], candles[i - 1]
+        trs.append(max(c["h"] - c["l"], abs(c["h"] - p["c"]),
+                       abs(c["l"] - p["c"])))
+        if i >= period:
+            out[i] = statistics.fmean(trs[-period:])
+    return out
+
+
+def evaluate(code, name, candles):
+    closes = [c["c"] for c in candles]
+    n = len(closes)
+    # Bollinger 20, 2σ
+    upper = [None] * n
+    mid = [None] * n
+    lower = [None] * n
+    pct_b = [None] * n
+    for i in range(19, n):
+        w = closes[i - 19:i + 1]
+        m = statistics.fmean(w)
+        sd = statistics.pstdev(w)
+        mid[i], upper[i], lower[i] = m, m + 2 * sd, m - 2 * sd
+        pct_b[i] = (closes[i] - lower[i]) / (upper[i] - lower[i]) \
+            if upper[i] > lower[i] else 0.5
+    ema200 = ema_series(closes, 200)
+    ema12, ema26 = ema_series(closes, 12), ema_series(closes, 26)
+    macd = [(a - b) if a is not None and b is not None else None
+            for a, b in zip(ema12, ema26)]
+    macd_vals = [m if m is not None else 0.0 for m in macd]
+    signal_line = ema_series(macd_vals, 9)
+    hist = [(m - s) if m is not None and s is not None else None
+            for m, s in zip(macd, signal_line)]
+    rsi = rsi_series(closes)
+    atr = atr_series(candles)
+
+    def signal_at(i):
+        if i < 2 or None in (pct_b[i], pct_b[i - 1], hist[i], hist[i - 1],
+                             rsi[i], ema200[i]):
+            return None
+        side = None
+        if pct_b[i - 1] <= 0 < pct_b[i]:
+            side = "long"
+        elif pct_b[i - 1] >= 1 > pct_b[i]:
+            side = "short"
+        if side is None:
+            return None
+        trend = "long" if closes[i] > ema200[i] else "short"
+        if side != trend:
+            return None
+        if side == "long" and not hist[i] > hist[i - 1]:
+            return None
+        if side == "short" and not hist[i] < hist[i - 1]:
+            return None
+        if side == "long" and rsi[i] > 65:
+            return None
+        if side == "short" and rsi[i] < 35:
+            return None
+        return side
+
+    i_form, i_closed = n - 1, n - 2
+    sig_closed, sig_form = signal_at(i_closed), signal_at(i_form)
+    i = i_form
+    trend_side = "long" if ema200[i] and closes[i] > ema200[i] else "short"
+    near = None
+    if pct_b[i] is not None:
+        if trend_side == "long" and pct_b[i] <= 0.05:
+            near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
+        if trend_side == "short" and pct_b[i] >= 0.95:
+            near = "做空接近：貼上軌，等收回軌內＋MACD柱轉下"
+    status = ("signal_closed" if sig_closed else
+              "signal_forming" if sig_form else
+              "near" if near else "none")
+    side = sig_closed or sig_form or trend_side
+    # empirical analogue probabilities: similar %B in history, TP 2R vs SL 1R
+    stop_dist = min(max(1.6 * (atr[i] or 0), closes[i] * 0.008),
+                    closes[i] * 0.06)
+    stop_pct = stop_dist / closes[i] * 100
+
+    def prob(direction):
+        hits = total = 0
+        if pct_b[i] is None:
+            return None
+        for j in range(20, n - 20):
+            if pct_b[j] is None or abs(pct_b[j] - pct_b[i]) > 0.15:
+                continue
+            entry = closes[j]
+            tp = entry * (1 + (2 * stop_pct / 100) * direction)
+            sl = entry * (1 - (stop_pct / 100) * direction)
+            total += 1
+            for k in range(j + 1, min(j + 21, n)):
+                if direction > 0:
+                    if candles[k]["l"] <= sl:
+                        break
+                    if candles[k]["h"] >= tp:
+                        hits += 1
+                        break
+                else:
+                    if candles[k]["h"] >= sl:
+                        break
+                    if candles[k]["l"] <= tp:
+                        hits += 1
+                        break
+        return round(hits / total, 3) if total >= 10 else None
+
+    series = [{"ts": candles[j]["ts"], "c": closes[j], "u": upper[j],
+               "m": mid[j], "l": lower[j]}
+              for j in range(max(0, n - 180), n)]
+    return {
+        "code": code, "name": name, "status": status, "side": side,
+        "near": near, "price": closes[i],
+        "bar_time": datetime.datetime.fromtimestamp(
+            candles[i]["ts"] / 1000, datetime.timezone.utc).isoformat(),
+        "upper": upper[i], "mid": mid[i], "lower": lower[i],
+        "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
+        "rsi": rsi[i], "macd_hist": hist[i],
+        "stop_dist_pct": round(stop_pct, 2),
+        "prob_long_tp": prob(1), "prob_short_tp": prob(-1),
+        "series": series,
+    }
+
+
+def main():
+    cfg = json.loads((ROOT / "symbols.json").read_text(encoding="utf-8"))
+    out = {"updated_at": datetime.datetime.now(
+        datetime.timezone.utc).isoformat(), "symbols": [], "errors": {}}
+    for item in cfg["symbols"]:
+        code, name = item["code"], item.get("name", item["code"])
+        try:
+            candles = (fetch_coinbase(code) if code.endswith(CRYPTO_SUFFIX)
+                       else fetch_yahoo(code))
+            out["symbols"].append(evaluate(code, name, candles))
+            print(code, "ok", out["symbols"][-1]["status"])
+        except Exception as e:
+            out["errors"][code] = str(e)
+            print(code, "ERROR", e)
+    (ROOT / "data.json").write_text(
+        json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    print("data.json written:", len(out["symbols"]), "symbols")
+
+
+if __name__ == "__main__":
+    main()

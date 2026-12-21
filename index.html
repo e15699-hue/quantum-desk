@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Desk｜布林反轉延續訊號</title>
+<style>
+:root{--bg:#0b1220;--card:#131c30;--card2:#182540;--text:#e8eefc;--muted:#93a4c4;--accent:#f5b942;--green:#2ecc71;--red:#ff5c5c;--blue:#4da3ff;--border:#24365c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+header{padding:20px 16px 8px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:26px}h1 span{color:var(--accent)}
+.sub{color:var(--muted);margin-top:6px;font-size:14px;line-height:1.6}
+main{max-width:1100px;margin:auto;padding:12px 16px 40px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:14px}
+.toolbar input{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 10px;font-size:15px}
+button{background:var(--accent);color:#1a1405;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:15px}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--border);font-weight:400}
+.hint{color:var(--muted);font-size:13px;width:100%;line-height:1.6}
+.hint a{color:var(--blue)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;position:relative}
+.card.signal-long{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.card.signal-short{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.card.near{border-color:var(--accent)}
+.name{font-size:19px;font-weight:700}.code{color:var(--muted);font-size:13px;margin-left:6px}
+.price{font-size:30px;font-weight:800;margin:6px 0 2px}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700}
+.b-long{background:rgba(46,204,113,.18);color:var(--green)}
+.b-short{background:rgba(255,92,92,.18);color:var(--red)}
+.b-near{background:rgba(245,185,66,.18);color:var(--accent)}
+.b-none{background:rgba(147,164,196,.15);color:var(--muted)}
+canvas{width:100%;height:150px;display:block;margin:10px 0}
+.rows{font-size:14px;line-height:1.9;color:var(--muted)}
+.rows b{color:var(--text);float:right;font-variant-numeric:tabular-nums}
+.probbar{height:10px;background:var(--bg);border-radius:99px;overflow:hidden;display:flex;margin:4px 0 8px}
+.probbar .pl{background:var(--green)}.probbar .ps{background:var(--red)}
+.remove{position:absolute;top:10px;right:10px;background:transparent;color:var(--muted);border:0;font-size:18px;padding:4px}
+.rule{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-top:16px;line-height:1.8;font-size:14px;color:var(--muted)}
+.rule b{color:var(--text)}
+#updated{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<header>
+<h1>Quantum <span>Desk</span> 布林反轉延續</h1>
+<div class="sub">日線策略：刺穿布林軌收回＝反轉確認，只做與 EMA200 大趨勢同向的一邊，MACD 柱轉向確認。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
+</header>
+<main>
+<div class="toolbar">
+<input id="newCode" placeholder="代號 例：ETH-USD / 2330.TW / NVDA" size="26">
+<input id="newName" placeholder="名稱（可空）" size="12">
+<button onclick="addSymbol()">＋ 加入標的</button>
+<button class="ghost" onclick="loadData()">重新整理</button>
+<div class="hint" id="addHint">加密貨幣（BTC-USD、ETH-USD…）加入後立刻在你的瀏覽器即時計算；股票/期貨（2330.TW、NVDA、GC=F…）加入後點下方連結把代號寫進清單，程式下一個排程（15 分鐘內）自動開始更新。也可直接跟胖兔說要加什麼。</div>
+</div>
+<div class="grid" id="grid"></div>
+<div class="rule">
+<b>怎麼看：</b>綠框＝做多訊號、紅框＝做空訊號、黃框＝接近訊號（貼軌等收回確認）。「確認訊號」是日線收盤成立、次日開盤進場；「盤中預警」是今天的日 K 形成中，收盤前可能消失。<br>
+<b>出場參考：</b>停損 1.6×ATR、止盈 2R、浮盈 +1R 後移動停損、20 日時間停損。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
+<b>回測（2023-08～2026-12 日線）：</b>BTC 11 筆勝率 63.6%、期望 +0.25R；0050 7 筆勝率 57.1%。樣本小、一年約 3 筆，不保證未來獲利，請自行評估風險。
+</div>
+</main>
+<script>
+const REPO="e15699-hue/quantum-desk";
+let serverSymbols=[],customSymbols=JSON.parse(localStorage.getItem("qd_custom")||"[]");
+let hidden=JSON.parse(localStorage.getItem("qd_hidden")||"[]");
+const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=v=>v==null?"—":Math.round(v*100)+"%";
+function statusBadge(s){
+  const side=s.side==="long"?"做多":"做空";
+  if(s.status==="signal_closed")return `<span class="badge b-${s.side}">🔥 ${side}確認訊號</span>`;
+  if(s.status==="signal_forming")return `<span class="badge b-${s.side}">⚡ ${side}盤中預警</span>`;
+  if(s.status==="near")return `<span class="badge b-near">👀 接近${side}訊號</span>`;
+  return `<span class="badge b-none">無訊號・趨勢${s.trend_side==="long"?"多":"空"}方</span>`;
+}
+function drawChart(cv,series){
+  const ctx=cv.getContext("2d"),W=cv.width=cv.offsetWidth*2,H=cv.height=300;
+  const vals=series.flatMap(p=>[p.c,p.u,p.l]).filter(v=>v!=null);
+  const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*0.05||1;
+  const X=i=>i/(series.length-1)*W, Y=v=>H-((v-min+pad)/(max-min+2*pad))*H;
+  const line=(key,color,w)=>{ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=w;
+    series.forEach((p,i)=>{if(p[key]==null)return;i===0||series[i-1][key]==null?ctx.moveTo(X(i),Y(p[key])):ctx.lineTo(X(i),Y(p[key]))});ctx.stroke();};
+  ctx.beginPath();series.forEach((p,i)=>{if(p.u==null)return;i===0?ctx.moveTo(X(i),Y(p.u)):ctx.lineTo(X(i),Y(p.u))});
+  [...series].reverse().forEach((p,j)=>{if(p.l==null)return;ctx.lineTo(X(series.length-1-j),Y(p.l))});
+  ctx.closePath();ctx.fillStyle="rgba(77,163,255,.12)";ctx.fill();
+  line("u","#4da3ff",2);line("m","#f5b942",2);line("l","#4da3ff",2);line("c","#e8eefc",3);
+}
+function card(s,custom){
+  const cls=s.status.startsWith("signal")?"signal-"+s.side:s.status==="near"?"near":"";
+  const d=s.price>1000?0:s.price>10?2:4;
+  return `<div class="card ${cls}">
+  <button class="remove" title="移除" onclick="removeSymbol('${s.code}',${custom})">✕</button>
+  <div><span class="name">${s.name}</span><span class="code">${s.code}</span></div>
+  <div class="price">${fmt(s.price,d)}</div>
+  ${statusBadge(s)} ${s.near?`<div class="hint">${s.near}</div>`:""}
+  <canvas data-code="${s.code}"></canvas>
+  <div class="rows">
+  布林上/中/下軌 <b>${fmt(s.upper,d)} / ${fmt(s.mid,d)} / ${fmt(s.lower,d)}</b><br>
+  %B 位置 <b>${fmt(s.pct_b,2)}</b><br>
+  EMA200 <b>${fmt(s.ema200,d)}（價在${s.trend_side==="long"?"上":"下"}方）</b><br>
+  RSI <b>${fmt(s.rsi,1)}</b>　MACD柱 <b>${fmt(s.macd_hist,2)}</b><br>
+  停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>
+  </div>
+  <div class="rows">先到止盈機率　做多 <b style="float:none;color:var(--green)">${pct(s.prob_long_tp)}</b>　做空 <b style="float:none;color:var(--red)">${pct(s.prob_short_tp)}</b></div>
+  <div class="probbar"><div class="pl" style="width:${(s.prob_long_tp||0)*100}%"></div><div class="ps" style="width:${(s.prob_short_tp||0)*100}%"></div></div>
+  </div>`;
+}
+function render(){
+  const all=[...serverSymbols,...customSymbols].filter(s=>!hidden.includes(s.code));
+  document.getElementById("grid").innerHTML=all.map(s=>card(s,customSymbols.some(c=>c.code===s.code))).join("")||'<div class="hint">目前沒有標的，在上方加入。</div>';
+  all.forEach(s=>{const cv=document.querySelector(`canvas[data-code="${s.code}"]`);if(cv&&s.series)drawChart(cv,s.series);});
+}
+async function loadData(){
+  try{
+    const r=await fetch("data.json?t="+Date.now());const data=await r.json();
+    serverSymbols=data.symbols;
+    document.getElementById("updated").textContent=new Date(data.updated_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false});
+  }catch(e){document.getElementById("updated").textContent="讀取失敗，稍後再試";}
+  render();
+}
+// ---- browser-side compute for crypto custom symbols (Coinbase CORS ok) ----
+function ema(vals,p){const k=2/(p+1);let cur=null;return vals.map((v,i)=>{cur=cur==null?v:v*k+cur*(1-k);return i>=p-1?cur:null;});}
+async function computeCrypto(code,name){
+  const end=new Date(),start=new Date(Date.now()-500*864e5);let rows={};
+  for(let cur=start;cur<end;cur=new Date(Math.min(end,cur.getTime()+300*864e5))){
+    const nxt=new Date(Math.min(end,cur.getTime()+300*864e5));
+    const url=`https://api.exchange.coinbase.com/products/${code}/candles?granularity=86400&start=${cur.toISOString()}&end=${nxt.toISOString()}`;
+    const data=await (await fetch(url)).json();
+    data.forEach(([ts,l,h,o,c,v])=>rows[ts]={ts:ts*1000,o,h,l,c,v});
+  }
+  const candles=Object.values(rows).sort((a,b)=>a.ts-b.ts),closes=candles.map(c=>c.c),n=closes.length;
+  const upper=[],mid=[],lower=[],pctB=[];
+  for(let i=0;i<n;i++){if(i<19){upper.push(null);mid.push(null);lower.push(null);pctB.push(null);continue;}
+    const w=closes.slice(i-19,i+1),m=w.reduce((a,b)=>a+b)/20,sd=Math.sqrt(w.reduce((a,b)=>a+(b-m)**2,0)/20);
+    mid.push(m);upper.push(m+2*sd);lower.push(m-2*sd);pctB.push((closes[i]-(m-2*sd))/(4*sd||1));}
+  const ema200=ema(closes,200),e12=ema(closes,12),e26=ema(closes,26);
+  const macd=closes.map((_,i)=>e12[i]!=null&&e26[i]!=null?e12[i]-e26[i]:0);
+  const sig=ema(macd,9),hist=macd.map((m,i)=>sig[i]!=null?m-sig[i]:null);
+  const rsi=closes.map((_,i)=>{if(i<14)return null;let g=0,l=0;for(let j=i-13;j<=i;j++){const d=closes[j]-closes[j-1];g+=Math.max(d,0);l+=Math.max(-d,0);}return l===0?100:100-100/(1+g/l);});
+  const atr=candles.map((c,i)=>{if(i<14)return null;let s=0;for(let j=i-13;j<=i;j++){const p=candles[j-1];s+=Math.max(candles[j].h-candles[j].l,Math.abs(candles[j].h-p.c),Math.abs(candles[j].l-p.c));}return s/14;});
+  const signalAt=i=>{if(pctB[i]==null||pctB[i-1]==null||hist[i]==null||ema200[i]==null)return null;
+    let side=pctB[i-1]<=0&&pctB[i]>0?"long":pctB[i-1]>=1&&pctB[i]<1?"short":null;if(!side)return null;
+    if(side!==(closes[i]>ema200[i]?"long":"short"))return null;
+    if(side==="long"&&!(hist[i]>hist[i-1]))return null;
+    if(side==="short"&&!(hist[i]<hist[i-1]))return null;
+    if(side==="long"&&rsi[i]>65)return null;
+    if(side==="short"&&rsi[i]<35)return null;return side;};
+  const i=n-1,sigC=signalAt(n-2),sigF=signalAt(i);
+  const trend=closes[i]>ema200[i]?"long":"short";
+  let near=null;
+  if(trend==="long"&&pctB[i]<=0.05)near="做多接近：貼下軌，等收回軌內＋MACD柱轉上";
+  if(trend==="short"&&pctB[i]>=0.95)near="做空接近：貼上軌，等收回軌內＋MACD柱轉下";
+  return {code,name,status:sigC?"signal_closed":sigF?"signal_forming":near?"near":"none",
+    side:sigC||sigF||trend,near,price:closes[i],upper:upper[i],mid:mid[i],lower:lower[i],
+    pct_b:pctB[i],ema200:ema200[i],trend_side:trend,rsi:rsi[i],macd_hist:hist[i],
+    stop_dist_pct:Math.min(Math.max(1.6*(atr[i]||0),closes[i]*0.008),closes[i]*0.06)/closes[i]*100,
+    prob_long_tp:null,prob_short_tp:null,
+    series:candles.slice(-180).map((c,j)=>({ts:c.ts,c:c.c,u:upper[n-180+j],m:mid[n-180+j],l:lower[n-180+j]}))};
+}
+async function addSymbol(){
+  const code=document.getElementById("newCode").value.trim().toUpperCase();
+  const name=document.getElementById("newName").value.trim()||code;
+  if(!code)return;
+  hidden=hidden.filter(c=>c!==code);localStorage.setItem("qd_hidden",JSON.stringify(hidden));
+  if(/-(USD|USDT|TWD)$/.test(code)){
+    document.getElementById("addHint").textContent="抓取 "+code+" 中…";
+    try{const s=await computeCrypto(code,name);
+      customSymbols=customSymbols.filter(c=>c.code!==code);customSymbols.push(s);
+      localStorage.setItem("qd_custom",JSON.stringify(customSymbols));render();
+      document.getElementById("addHint").textContent=code+" 已加入（瀏覽器即時計算，重新整理頁面會自動重抓）。";
+    }catch(e){document.getElementById("addHint").textContent="抓不到 "+code+"，確認代號是 Coinbase 有的幣種，如 BTC-USD、ETH-USD、SOL-USD。";}
+  }else{
+    document.getElementById("addHint").innerHTML=
+    `股票標的由程式排程更新：點 <a target="_blank" href="https://github.com/${REPO}/edit/main/symbols.json">編輯標的清單</a>，在 symbols 裡加一行 {"code":"${code}","name":"${name}"} 存檔，15 分鐘內網站自動出現。或直接跟胖兔說「幫我加 ${code}」。`;
+  }
+}
+function removeSymbol(code,custom){
+  if(custom){customSymbols=customSymbols.filter(c=>c.code!==code);localStorage.setItem("qd_custom",JSON.stringify(customSymbols));}
+  else{hidden.push(code);localStorage.setItem("qd_hidden",JSON.stringify(hidden));}
+  render();
+}
+(async()=>{await loadData();
+  for(const s of [...customSymbols]){try{Object.assign(s,await computeCrypto(s.code,s.name));}catch(e){}}
+  localStorage.setItem("qd_custom",JSON.stringify(customSymbols));render();
+  setInterval(loadData,5*60*1000);
+})();
+</script>
+</body>
+</html>
