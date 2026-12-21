@@ -151,6 +151,9 @@ def evaluate(code, name, candles):
             return None
         if adx[i] < 25:  # v2: 趨勢強度不足不做（消融驗證）
             return None
+        bw = (upper[i] - lower[i]) / mid[i] if mid[i] else 1
+        if bw >= 0.14:  # v3: 帶寬過大勝率明顯下降（勝率搜尋驗證）
+            return None
         side = None
         if pct_b[i - 1] <= 0 < pct_b[i]:
             side = "long"
@@ -198,7 +201,7 @@ def evaluate(code, name, candles):
             if pct_b[j] is None or abs(pct_b[j] - pct_b[i]) > 0.15:
                 continue
             entry = closes[j]
-            tp = entry * (1 + (2.5 * stop_pct / 100) * direction)
+            tp = entry * (1 + (0.6 * stop_pct / 100) * direction)
             sl = entry * (1 - (stop_pct / 100) * direction)
             total += 1
             for k in range(j + 1, min(j + 21, n)):
@@ -227,6 +230,7 @@ def evaluate(code, name, candles):
         "upper": upper[i], "mid": mid[i], "lower": lower[i],
         "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
         "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
+        "bandwidth": (upper[i] - lower[i]) / mid[i] if mid[i] else None,
         "stop_dist_pct": round(stop_pct, 2),
         "prob_long_tp": prob(1), "prob_short_tp": prob(-1),
         "series": series,
