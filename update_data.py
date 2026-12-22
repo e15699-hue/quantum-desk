@@ -56,6 +56,24 @@ def fetch_yahoo(code, days=900):
         out.append({"ts": ts * 1000, "o": q["open"][i], "h": q["high"][i],
                     "l": q["low"][i], "c": q["close"][i],
                     "v": q["volume"][i] or 0})
+    # Yahoo 日線在盤中常缺當日 bar（台股尤其明顯，close 為 None 被濾掉，
+    # 價格就停在前一交易日）。用 meta 的即時價覆蓋/補上形成中的日 K，
+    # 讓盤中價格與訊號跟著現價走。
+    meta = res.get("meta") or {}
+    price, mtime = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    if out and price and mtime:
+        offset = meta.get("gmtoffset") or 0
+        def local_date(epoch):
+            return datetime.datetime.fromtimestamp(
+                epoch + offset, datetime.timezone.utc).date()
+        if local_date(mtime) > local_date(out[-1]["ts"] // 1000):
+            out.append({"ts": mtime * 1000, "o": price, "h": price,
+                        "l": price, "c": price, "v": 0})
+        elif local_date(mtime) == local_date(out[-1]["ts"] // 1000):
+            last = out[-1]
+            last["c"] = price
+            last["h"] = max(last["h"] or price, price)
+            last["l"] = min(last["l"] or price, price)
     return out
 
 
