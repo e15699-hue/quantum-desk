@@ -1,7 +1,9 @@
 name: 自動更新股價與訊號
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # 錯開整點與每刻鐘尖峰（GitHub 排程在尖峰時段容易延遲或被丟棄），
+    # 改在每小時 07/22/37/52 分執行，仍維持約每 15 分鐘更新一次。
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
