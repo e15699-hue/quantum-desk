@@ -216,10 +216,10 @@ def evaluate(code, name, candles):
                  if _vols and candles[i].get("v") else None)
     fade = None
     if vol_ratio is not None and vol_ratio <= 1.0:
-        if closes[i] < min(b["l"] for b in _prev):
-            fade = "long"   # 無量破底 -> 搶短多
-        elif closes[i] > max(b["h"] for b in _prev):
-            fade = "short"  # 無量突破 -> 搶回測做空
+        if closes[i] < min(b["l"] for b in _prev) and trend_side == "long":
+            fade = "long"   # 趨勢多+無量破底 -> 搶短多
+        elif closes[i] > max(b["h"] for b in _prev) and trend_side == "short":
+            fade = "short"  # 趨勢空+無量突破 -> 搶回測做空
     fade_level = (min(b["l"] for b in _prev) if fade == "long"
                   else max(b["h"] for b in _prev) if fade == "short" else None)
     # empirical analogue probabilities: similar %B in history, TP 2R vs SL 1R
