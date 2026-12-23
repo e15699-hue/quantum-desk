@@ -198,10 +198,7 @@ def evaluate(code, name, candles):
             near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
         if trend_side == "short" and pct_b[i] >= 0.95:
             near = "做空接近：貼上軌，等收回軌內＋MACD柱轉下"
-    # v2: 做空 pooled 期望為負，降級為觀察，不列進場訊號
-    if sig_closed == "short" or sig_form == "short":
-        near = "空方觀察（低信心）：條件成立但歷史期望為負，不建議進場"
-        sig_closed = sig_form = None
+    # v4: 多空都列訊號（使用者要求）；做空歷史期望較低，介面標註
     status = ("signal_closed" if sig_closed else
               "signal_forming" if sig_form else
               "near" if near else "none")
