@@ -204,11 +204,16 @@ def evaluate(code, name, candles):
         if trend_side == "long" and pct_b[i] <= 0.05:
             near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
         # 做空接近不列（負期望資訊不要）
-    # 只做正期望：做空訊號移除（回測期望為負）
-    if sig_closed == "short":
-        sig_closed = None
-    if sig_form == "short":
-        sig_form = None
+    # 動態期望閘門：做空僅在 gate.json 開啟時列訊號（每週重算期望）
+    try:
+        _gate = json.loads((ROOT / "gate.json").read_text("utf-8"))
+    except Exception:
+        _gate = {"short_enabled": False}
+    if not _gate.get("short_enabled"):
+        if sig_closed == "short":
+            sig_closed = None
+        if sig_form == "short":
+            sig_form = None
     status = ("signal_closed" if sig_closed else
               "signal_forming" if sig_form else
               "near" if near else "none")
