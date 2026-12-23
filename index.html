@@ -55,7 +55,7 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 </div>
 <div class="grid" id="grid"></div>
 <div class="rule">
-<b>怎麼看：</b>綠框＝做多訊號、紅框＝做空訊號、黃框＝接近訊號（貼軌等收回確認）。「確認訊號」是日線收盤成立、次日開盤進場；「盤中預警」是今天的日 K 形成中，收盤前可能消失。<br>
+<b>怎麼看：</b>綠框＝做多訊號、黃框＝接近做多訊號（貼下軌等收回確認）。只列正期望做多訊號。「確認訊號」是日線收盤成立、次日開盤進場；「盤中預警」是今天的日 K 形成中，收盤前可能消失。<br>
 <b>出場參考（混合版）：</b>停損 1.6×ATR；到第一止盈（0.6R）先出 30%、停損移至進場價保本；其餘 70% 抱到第二止盈（5R）或 60 日。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
 <b>回測（14 標的長歷史 pooled，扣成本）：</b>v4 混合版 101 筆勝率 75.2%、期望 +0.55R（訓練 71.9%/+0.53R、驗證 79.5%/+0.57R），勝率接近 v3、期望約 4 倍。不保證未來獲利。</div>
 </main>
@@ -104,15 +104,11 @@ function card(s,custom){
       <div style="color:var(--green);font-weight:700">做多第一止盈(0.6R)</div>
       <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1+0.6*s.stop_dist_pct/100),2)}</div>
       <div style="color:var(--muted);font-size:.82em">先出30%→停損移保本<br>第二止盈(5R) <b>${fmt(s.price*(1+5*s.stop_dist_pct/100),2)}</b><br>停損 ${fmt(s.price*(1-s.stop_dist_pct/100),2)}</div></div>
-    <div style="flex:1;background:#2a1218;border:1px solid #7a2436;border-radius:10px;padding:8px;text-align:center">
-      <div style="color:var(--red);font-weight:700">做空止盈點</div>
-      <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1-0.6*s.stop_dist_pct/100),2)}</div>
-      <div style="color:var(--muted);font-size:.82em">停損 ${fmt(s.price*(1+s.stop_dist_pct/100),2)}</div></div>
   </div>
-  停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>（止盈=現價±0.6R，依方向）
+  停損距離 <b>${fmt(s.stop_dist_pct,2)}%</b>（第一止盈=現價+0.6R、第二止盈=現價+5R）
   </div>
-  <div class="rows">先到止盈機率　做多 <b style="float:none;color:var(--green)">${pct(s.prob_long_tp)}</b>　做空 <b style="float:none;color:var(--red)">${pct(s.prob_short_tp)}</b></div>
-  <div class="probbar"><div class="pl" style="width:${(s.prob_long_tp||0)*100}%"></div><div class="ps" style="width:${(s.prob_short_tp||0)*100}%"></div></div>
+  <div class="rows">做多先到第一止盈機率 <b style="float:none;color:var(--green)">${pct(s.prob_long_tp)}</b></div>
+  <div class="probbar"><div class="pl" style="width:${(s.prob_long_tp||0)*100}%"></div></div>
   </div>`;
 }
 function render(){
@@ -169,11 +165,10 @@ async function computeCrypto(code,name){
     if(side==="short"&&!(hist[i]<hist[i-1]))return null;
     const bw=(upper[i]-lower[i])/mid[i];if(bw>=0.14)return null;
     return side;};
-  const i=n-1,sigC=signalAt(n-2),sigF=signalAt(i);
+  const i=n-1;let sigC=signalAt(n-2),sigF=signalAt(i);if(sigC==="short")sigC=null;if(sigF==="short")sigF=null; // 只做正期望：做空移除
   const trend=closes[i]>ema200[i]?"long":"short";
   let near=null;
   if(trend==="long"&&pctB[i]<=0.05)near="做多接近：貼下軌，等收回軌內＋MACD柱轉上";
-  if(trend==="short"&&pctB[i]>=0.95)near="做空接近：貼上軌，等收回軌內＋MACD柱轉下";
   return {code,name,status:sigC?"signal_closed":sigF?"signal_forming":near?"near":"none",
     side:sigC||sigF||trend,near,price:closes[i],upper:upper[i],mid:mid[i],lower:lower[i],
     pct_b:pctB[i],ema200:ema200[i],trend_side:trend,rsi:rsi[i],macd_hist:hist[i],adx:window._srvAdx?.[code]??25,bandwidth:(upper[i]-lower[i])/mid[i],

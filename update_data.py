@@ -203,8 +203,7 @@ def evaluate(code, name, candles):
     if pct_b[i] is not None:
         if trend_side == "long" and pct_b[i] <= 0.05:
             near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
-        if trend_side == "short" and pct_b[i] >= 0.95:
-            near = "做空接近：貼上軌，等收回軌內＋MACD柱轉下"
+        # 做空接近不列（負期望資訊不要）
     # 只做正期望：做空訊號移除（回測期望為負）
     if sig_closed == "short":
         sig_closed = None
