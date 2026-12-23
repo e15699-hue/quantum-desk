@@ -192,6 +192,13 @@ def evaluate(code, name, candles):
     sig_closed, sig_form = signal_at(i_closed), signal_at(i_form)
     i = i_form
     trend_side = "long" if ema200[i] and closes[i] > ema200[i] else "short"
+    _since = i
+    while _since > 0 and ema200[_since - 1] and \
+            (closes[_since - 1] < ema200[_since - 1]) == (trend_side == "short"):
+        _since -= 1
+    trend_since = candles[_since]["ts"]
+    trend_days = i - _since + 1
+    trend_gap_pct = (closes[i] / ema200[i] - 1) * 100 if ema200[i] else None
     near = None
     if pct_b[i] is not None:
         if trend_side == "long" and pct_b[i] <= 0.05:
@@ -244,6 +251,8 @@ def evaluate(code, name, candles):
             candles[i]["ts"] / 1000, datetime.timezone.utc).isoformat(),
         "upper": upper[i], "mid": mid[i], "lower": lower[i],
         "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
+        "trend_since": trend_since, "trend_days": trend_days,
+        "trend_gap_pct": trend_gap_pct,
         "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
         "bandwidth": (upper[i] - lower[i]) / mid[i] if mid[i] else None,
         "stop_dist_pct": round(stop_pct, 2),
