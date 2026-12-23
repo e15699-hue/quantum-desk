@@ -210,6 +210,18 @@ def evaluate(code, name, candles):
               "signal_forming" if sig_form else
               "near" if near else "none")
     side = sig_closed or sig_form or trend_side
+    _prev = candles[i - 10:i]
+    _vols = [b["v"] for b in candles[i - 20:i] if b.get("v")]
+    vol_ratio = (candles[i]["v"] / (sum(_vols) / len(_vols))
+                 if _vols and candles[i].get("v") else None)
+    fade = None
+    if vol_ratio is not None and vol_ratio <= 1.0:
+        if closes[i] < min(b["l"] for b in _prev):
+            fade = "long"   # 無量破底 -> 搶短多
+        elif closes[i] > max(b["h"] for b in _prev):
+            fade = "short"  # 無量突破 -> 搶回測做空
+    fade_level = (min(b["l"] for b in _prev) if fade == "long"
+                  else max(b["h"] for b in _prev) if fade == "short" else None)
     # empirical analogue probabilities: similar %B in history, TP 2R vs SL 1R
     stop_dist = min(max(1.6 * (atr[i] or 0), closes[i] * 0.008),
                     closes[i] * 0.06)
@@ -252,7 +264,8 @@ def evaluate(code, name, candles):
         "upper": upper[i], "mid": mid[i], "lower": lower[i],
         "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
         "trend_since": trend_since, "trend_days": trend_days,
-        "trend_gap_pct": trend_gap_pct,
+        "trend_gap_pct": trend_gap_pct, "vol_ratio": vol_ratio,
+        "fade": fade, "fade_level": fade_level,
         "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
         "bandwidth": (upper[i] - lower[i]) / mid[i] if mid[i] else None,
         "stop_dist_pct": round(stop_pct, 2),
