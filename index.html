@@ -43,7 +43,7 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 <body>
 <header>
 <h1>Quantum <span>Desk</span> 布林反轉延續</h1>
-<div class="sub">日線策略 v3（勝率優先）：刺穿布林下軌收回＋EMA200 上方＋MACD 柱轉上＋ADX≥25＋布林帶寬<14% 才做多；做空歷史期望為負，僅列觀察。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
+<div class="sub">日線策略 v4（勝率＋期望混合）：刺穿布林下軌收回＋EMA200 上方＋MACD 柱轉上＋ADX≥25＋帶寬<14% 才做多；先出 30% 鎖勝率、其餘讓獲利奔跑。做空僅列觀察。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
 </header>
 <main>
 <div class="toolbar">
@@ -56,9 +56,8 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 <div class="grid" id="grid"></div>
 <div class="rule">
 <b>怎麼看：</b>綠框＝做多訊號、紅框＝做空訊號、黃框＝接近訊號（貼軌等收回確認）。「確認訊號」是日線收盤成立、次日開盤進場；「盤中預警」是今天的日 K 形成中，收盤前可能消失。<br>
-<b>出場參考：</b>停損 1.6×ATR、止盈 0.6R（小賺快出換勝率）、20 日時間停損。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
-<b>回測（14 標的長歷史 pooled，扣成本）：</b>v3 做多 107 筆勝率 76.6%、期望 +0.14R（訓練段 74.6%、驗證段 79.5%）；代價是單筆賺得少、訊號較少。做空期望為負已降級觀察。不保證未來獲利。
-</div>
+<b>出場參考（混合版）：</b>停損 1.6×ATR；到第一止盈（0.6R）先出 30%、停損移至進場價保本；其餘 70% 抱到第二止盈（5R）或 60 日。機率是歷史相似位置先到止盈的比例，估計值不是保證。<br>
+<b>回測（14 標的長歷史 pooled，扣成本）：</b>v4 混合版 101 筆勝率 75.2%、期望 +0.55R（訓練 71.9%/+0.53R、驗證 79.5%/+0.57R），勝率接近 v3、期望約 4 倍。不保證未來獲利。</div>
 </main>
 <script>
 const REPO="e15699-hue/quantum-desk";
@@ -101,9 +100,9 @@ function card(s,custom){
   ADX <b>${fmt(s.adx,1)}${s.adx>=25?"（趨勢夠強）":"（<25 不做）"}</b>　帶寬 <b>${fmt(s.bandwidth*100,1)}%${s.bandwidth<0.14?"":"（≥14% 不做）"}</b><br>
   <div style="display:flex;gap:8px;margin:8px 0">
     <div style="flex:1;background:#0f2a1c;border:1px solid #1f6b45;border-radius:10px;padding:8px;text-align:center">
-      <div style="color:var(--green);font-weight:700">做多止盈點</div>
+      <div style="color:var(--green);font-weight:700">做多第一止盈(0.6R)</div>
       <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1+0.6*s.stop_dist_pct/100),2)}</div>
-      <div style="color:var(--muted);font-size:.82em">停損 ${fmt(s.price*(1-s.stop_dist_pct/100),2)}</div></div>
+      <div style="color:var(--muted);font-size:.82em">先出30%→停損移保本<br>第二止盈(5R) <b>${fmt(s.price*(1+5*s.stop_dist_pct/100),2)}</b><br>停損 ${fmt(s.price*(1-s.stop_dist_pct/100),2)}</div></div>
     <div style="flex:1;background:#2a1218;border:1px solid #7a2436;border-radius:10px;padding:8px;text-align:center">
       <div style="color:var(--red);font-weight:700">做空止盈點</div>
       <div style="font-size:1.15em;font-weight:800">${fmt(s.price*(1-0.6*s.stop_dist_pct/100),2)}</div>
