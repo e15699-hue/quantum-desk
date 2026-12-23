@@ -43,7 +43,7 @@ canvas{width:100%;height:150px;display:block;margin:10px 0}
 <body>
 <header>
 <h1>Quantum <span>Desk</span> 布林反轉延續</h1>
-<div class="sub">日線策略 v4（勝率＋期望混合）：刺穿布林下軌收回＋EMA200 上方＋MACD 柱轉上＋ADX≥25＋帶寬<14% 才做多；先出 30% 鎖勝率、其餘讓獲利奔跑。多空都列訊號，做空歷史期望較低。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
+<div class="sub">日線策略 v4（勝率＋期望混合）：刺穿布林下軌收回＋EMA200 上方＋MACD 柱轉上＋ADX≥25＋帶寬<14% 才做多；先出 30% 鎖勝率、其餘讓獲利奔跑。只列正期望訊號（做多），負期望的做空已移除。價格每 15 分鐘由程式自動更新。<br>最後更新：<span id="updated">載入中…</span>（台北時間）</div>
 </header>
 <main>
 <div class="toolbar">
@@ -97,7 +97,7 @@ function card(s,custom){
   布林上/中/下軌 <b>${fmt(s.upper,d)} / ${fmt(s.mid,d)} / ${fmt(s.lower,d)}</b><br>
   %B 位置 <b>${fmt(s.pct_b,2)}</b><br>
   EMA200 <b>${fmt(s.ema200,d)}（價在${s.trend_side==="long"?"上":"下"}方 ${s.trend_gap_pct!=null?(s.trend_gap_pct>0?"+":"")+s.trend_gap_pct.toFixed(1)+"%":""}）</b><br>
-  ${s.fade?`<b style="color:var(--accent)">無量${s.fade==="long"?"破底搶短多":"突破搶回測"}訊號</b>（量比 ${s.vol_ratio?.toFixed(2)}、破位 ${fmt(s.fade_level,d)}）<br>`:""}趨勢${s.trend_side==="long"?"多":"空"}方自 <b>${s.trend_since?new Date(s.trend_since).toLocaleDateString("zh-TW"):"-"}（${s.trend_days||"-"} 根日K）</b>，翻多需站上 EMA200<br>
+  ${s.fade?`<b style="color:var(--accent)">趨勢多＋無量破底搶短多訊號</b>（量比 ${s.vol_ratio?.toFixed(2)}、破位 ${fmt(s.fade_level,d)}）<br>`:""}${s.lowbase?`<b style="color:var(--accent)">${s.lowbase==="deep"?"深度低基期":"低基期"}：距52週高點回檔 ${s.dd52?.toFixed(1)}%</b>（高點 ${fmt(s.hi52,d)}，長線分批區）<br>`:""}趨勢${s.trend_side==="long"?"多":"空"}方自 <b>${s.trend_since?new Date(s.trend_since).toLocaleDateString("zh-TW"):"-"}（${s.trend_days||"-"} 根日K）</b>，翻多需站上 EMA200<br>
   ADX <b>${fmt(s.adx,1)}${s.adx>=25?"（趨勢夠強）":"（<25 不做）"}</b>　帶寬 <b>${fmt(s.bandwidth*100,1)}%${s.bandwidth<0.14?"":"（≥14% 不做）"}</b><br>
   <div style="display:flex;gap:8px;margin:8px 0">
     <div style="flex:1;background:#0f2a1c;border:1px solid #1f6b45;border-radius:10px;padding:8px;text-align:center">

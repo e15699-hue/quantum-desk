@@ -205,7 +205,11 @@ def evaluate(code, name, candles):
             near = "做多接近：貼下軌，等收回軌內＋MACD柱轉上"
         if trend_side == "short" and pct_b[i] >= 0.95:
             near = "做空接近：貼上軌，等收回軌內＋MACD柱轉下"
-    # v4: 多空都列訊號（使用者要求）；做空歷史期望較低，介面標註
+    # 只做正期望：做空訊號移除（回測期望為負）
+    if sig_closed == "short":
+        sig_closed = None
+    if sig_form == "short":
+        sig_form = None
     status = ("signal_closed" if sig_closed else
               "signal_forming" if sig_form else
               "near" if near else "none")
@@ -218,10 +222,12 @@ def evaluate(code, name, candles):
     if vol_ratio is not None and vol_ratio <= 1.0:
         if closes[i] < min(b["l"] for b in _prev) and trend_side == "long":
             fade = "long"   # 趨勢多+無量破底 -> 搶短多
-        elif closes[i] > max(b["h"] for b in _prev) and trend_side == "short":
-            fade = "short"  # 趨勢空+無量突破 -> 搶回測做空
-    fade_level = (min(b["l"] for b in _prev) if fade == "long"
-                  else max(b["h"] for b in _prev) if fade == "short" else None)
+        # 搶空期望為負，不列訊號
+    fade_level = min(b["l"] for b in _prev) if fade == "long" else None
+    _hi52 = max(b["h"] for b in candles[max(0, i - 250):i + 1])
+    dd52 = (1 - closes[i] / _hi52) * 100 if _hi52 else None
+    lowbase = ("deep" if dd52 is not None and dd52 >= 30
+               else "zone" if dd52 is not None and dd52 >= 20 else None)
     # empirical analogue probabilities: similar %B in history, TP 2R vs SL 1R
     stop_dist = min(max(1.6 * (atr[i] or 0), closes[i] * 0.008),
                     closes[i] * 0.06)
@@ -265,7 +271,8 @@ def evaluate(code, name, candles):
         "pct_b": pct_b[i], "ema200": ema200[i], "trend_side": trend_side,
         "trend_since": trend_since, "trend_days": trend_days,
         "trend_gap_pct": trend_gap_pct, "vol_ratio": vol_ratio,
-        "fade": fade, "fade_level": fade_level,
+        "fade": fade, "fade_level": fade_level, "dd52": dd52,
+        "lowbase": lowbase, "hi52": _hi52,
         "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
         "bandwidth": (upper[i] - lower[i]) / mid[i] if mid[i] else None,
         "stop_dist_pct": round(stop_pct, 2),
