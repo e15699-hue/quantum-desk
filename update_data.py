@@ -245,7 +245,7 @@ def evaluate(code, name, candles):
             if pct_b[j] is None or abs(pct_b[j] - pct_b[i]) > 0.15:
                 continue
             entry = closes[j]
-            tp = entry * (1 + (0.6 * stop_pct / 100) * direction)
+            tp = entry * (1 + (0.8 * stop_pct / 100) * direction)
             sl = entry * (1 - (stop_pct / 100) * direction)
             total += 1
             for k in range(j + 1, min(j + 21, n)):
