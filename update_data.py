@@ -136,6 +136,65 @@ def adx_series(candles, period=14):
     return out
 
 
+def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
+    """100萬次蒙地卡羅：歷史日報酬 bootstrap 重抽，算混合出場期望。
+    純程式運算，不燒 token。numpy 不可用時回傳 None。"""
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    import math
+    rets = [math.log(closes[i] / closes[i - 1])
+            for i in range(max(1, len(closes) - 500), len(closes))
+            if closes[i - 1] > 0]
+    if len(rets) < 100:
+        return None
+    rets = np.array(rets, dtype=np.float32)
+    sd = stop_dist_pct / 100.0
+    tp1_lvl, tp2_lvl, stop_lvl = 1 + 0.8 * sd, 1 + 8 * sd, 1 - sd
+    rng = np.random.default_rng(42)
+    chunk = 100_000
+    n_tp1_first = n_stop_first = n_tp2 = 0
+    exp_r_sum = 0.0
+    finals = []
+    for s in range(0, n_paths, chunk):
+        r = rng.choice(rets, size=(chunk, horizon))
+        path = np.exp(np.cumsum(r, axis=1))
+        hit_tp1 = path >= tp1_lvl
+        hit_stop = path <= stop_lvl
+        hit_tp2 = path >= tp2_lvl
+        first_tp1 = np.where(hit_tp1.any(axis=1),
+                             hit_tp1.argmax(axis=1), horizon + 1)
+        first_stop = np.where(hit_stop.any(axis=1),
+                              hit_stop.argmax(axis=1), horizon + 1)
+        first_tp2 = np.where(hit_tp2.any(axis=1),
+                             hit_tp2.argmax(axis=1), horizon + 1)
+        tp1_first = first_tp1 < first_stop
+        stop_first = first_stop <= first_tp1
+        n_tp1_first += int(tp1_first.sum())
+        n_stop_first += int(stop_first.sum())
+        n_tp2 += int((first_tp2 < horizon + 1).sum())
+        # 混合出場期望 R：停損先到 -1R；TP1 先到出30%保本，
+        # 其餘抱到 TP2(8R) 或期末價（保本下限 0）
+        final_r = (path[:, -1] - 1) / sd
+        rest = np.where(first_tp2 < horizon + 1, 8.0,
+                        np.maximum(final_r, 0.0))
+        r_out = np.where(stop_first, -1.0,
+                         np.where(tp1_first, 0.3 * 0.8 + 0.7 * rest,
+                                  final_r))
+        exp_r_sum += float(r_out.sum())
+        finals.append(path[::100, -1])
+    finals = np.concatenate(finals)
+    return {"n_paths": n_paths, "horizon_days": horizon,
+            "p_tp1_first": round(n_tp1_first / n_paths * 100, 1),
+            "p_stop_first": round(n_stop_first / n_paths * 100, 1),
+            "p_tp2": round(n_tp2 / n_paths * 100, 1),
+            "exp_r": round(exp_r_sum / n_paths, 3),
+            "ret_q10": round(float(np.quantile(finals, 0.1) - 1) * 100, 1),
+            "ret_q50": round(float(np.quantile(finals, 0.5) - 1) * 100, 1),
+            "ret_q90": round(float(np.quantile(finals, 0.9) - 1) * 100, 1)}
+
+
 def evaluate(code, name, candles):
     closes = [c["c"] for c in candles]
     n = len(closes)
@@ -280,6 +339,7 @@ def evaluate(code, name, candles):
         "rsi": rsi[i], "macd_hist": hist[i], "adx": adx[i],
         "bandwidth": (upper[i] - lower[i]) / mid[i] if mid[i] else None,
         "stop_dist_pct": round(stop_pct, 2),
+        "mc": monte_carlo(closes, stop_pct),
         "prob_long_tp": prob(1), "prob_short_tp": prob(-1),
         "series": series,
     }
