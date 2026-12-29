@@ -16,11 +16,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: 抓最新價並計算布林反轉訊號
-        run: python3 update_data.py
+        run: pip install -q numpy && python3 update_data.py
       - name: 提交更新
         run: |
           git config user.name "quantum-desk-bot"
           git config user.email "bot@users.noreply.github.com"
           git add data.json
-          git diff --cached --quiet || git commit -m "auto: 更新股價與訊號"
+          git diff --cached --quiet || git commit -m "auto: 更新股價與訊號 $(date -u +%FT%TZ)"
           git push
