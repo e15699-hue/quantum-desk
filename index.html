@@ -65,6 +65,25 @@ let serverSymbols=[],customSymbols=JSON.parse(localStorage.getItem("qd_custom")|
 let hidden=JSON.parse(localStorage.getItem("qd_hidden")||"[]");
 const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
 const pct=v=>v==null?"—":Math.round(v*100)+"%";
+function mcCurve(s){
+  if(!s.mc||!s.mc.curve)return "";
+  const W=320,H=130,pad=28;
+  const xs=v=>pad+(v+50)/150*(W-pad-6), ys=v=>8+(100-v)/100*(H-34);
+  const pts=s.mc.curve.map(c=>xs(c[0]).toFixed(1)+","+ys(c[1]).toFixed(1)).join(" ");
+  const zero=xs(0).toFixed(1), fifty=ys(50).toFixed(1);
+  const priceAt=pct=>fmt(s.price*(1+pct/100),s.price>1000?0:2);
+  return `<div style="margin-top:6px"><b>100萬次模擬點位機率曲線（90日後）</b>
+  <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+  <line x1="${pad}" y1="${fifty}" x2="${W-6}" y2="${fifty}" stroke="var(--border)" stroke-dasharray="3 3"/>
+  <line x1="${zero}" y1="8" x2="${zero}" y2="${H-26}" stroke="var(--border)" stroke-dasharray="3 3"/>
+  <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text x="${pad}" y="${H-14}" font-size="9" fill="var(--muted)">-50% (${priceAt(-50)})</text>
+  <text x="${zero}" y="${H-14}" font-size="9" fill="var(--muted)" text-anchor="middle">現價 ${fmt(s.price,s.price>1000?0:2)}</text>
+  <text x="${W-6}" y="${H-14}" font-size="9" fill="var(--muted)" text-anchor="end">+100% (${priceAt(100)})</text>
+  <text x="2" y="${fifty}" font-size="9" fill="var(--muted)">50%</text>
+  <text x="2" y="14" font-size="9" fill="var(--muted)">100%</text>
+  </svg><div style="color:var(--muted);font-size:.82em">曲線＝90日後價格「至少到該點位」的機率；越靠左機率越高，中位點在50%線交點。</div></div>`;
+}
 function statusBadge(s){
   const side=s.side==="long"?"做多":"做空";
   if(s.status==="signal_closed")return `<span class="badge b-${s.side}">🔥 ${side}確認訊號</span>`;
@@ -97,7 +116,7 @@ function card(s,custom){
   布林上/中/下軌 <b>${fmt(s.upper,d)} / ${fmt(s.mid,d)} / ${fmt(s.lower,d)}</b><br>
   %B 位置 <b>${fmt(s.pct_b,2)}</b><br>
   EMA200 <b>${fmt(s.ema200,d)}（價在${s.trend_side==="long"?"上":"下"}方 ${s.trend_gap_pct!=null?(s.trend_gap_pct>0?"+":"")+s.trend_gap_pct.toFixed(1)+"%":""}）</b><br>
-  ${s.fade?`<b style="color:var(--accent)">趨勢多＋無量破底搶短多訊號</b>（量比 ${s.vol_ratio?.toFixed(2)}、破位 ${fmt(s.fade_level,d)}）<br>`:""}${s.lowbase?`<b style="color:var(--accent)">${s.lowbase==="deep"?"深度低基期":"低基期"}：距52週高點回檔 ${s.dd52?.toFixed(1)}%</b>（高點 ${fmt(s.hi52,d)}，長線分批區）<br>`:""}${s.mc?`蒙地卡羅100萬次（90日）：先到第一止盈 <b>${s.mc.p_tp1_first}%</b>、先停損 ${s.mc.p_stop_first}%、到第二止盈 ${s.mc.p_tp2}%、期望 <b>${s.mc.exp_r}R</b><br>90日報酬分位：10% ${s.mc.ret_q10}%／中位 ${s.mc.ret_q50}%／90% ${s.mc.ret_q90}%<br>`:""}趨勢${s.trend_side==="long"?"多":"空"}方自 <b>${s.trend_since?new Date(s.trend_since).toLocaleDateString("zh-TW"):"-"}（${s.trend_days||"-"} 根日K）</b>，翻多需站上 EMA200<br>
+  ${s.fade?`<b style="color:var(--accent)">趨勢多＋無量破底搶短多訊號</b>（量比 ${s.vol_ratio?.toFixed(2)}、破位 ${fmt(s.fade_level,d)}）<br>`:""}${s.lowbase?`<b style="color:var(--accent)">${s.lowbase==="deep"?"深度低基期":"低基期"}：距52週高點回檔 ${s.dd52?.toFixed(1)}%</b>（高點 ${fmt(s.hi52,d)}，長線分批區）<br>`:""}${s.mc?`蒙地卡羅100萬次（90日）：先到第一止盈 <b>${s.mc.p_tp1_first}%</b>、先停損 ${s.mc.p_stop_first}%、到第二止盈 ${s.mc.p_tp2}%、期望 <b>${s.mc.exp_r}R</b><br>90日報酬分位：10% ${s.mc.ret_q10}%／中位 ${s.mc.ret_q50}%／90% ${s.mc.ret_q90}%<br>`:""}${mcCurve(s)}趨勢${s.trend_side==="long"?"多":"空"}方自 <b>${s.trend_since?new Date(s.trend_since).toLocaleDateString("zh-TW"):"-"}（${s.trend_days||"-"} 根日K）</b>，翻多需站上 EMA200<br>
   ADX <b>${fmt(s.adx,1)}${s.adx>=25?"（趨勢夠強）":"（<25 不做）"}</b>　帶寬 <b>${fmt(s.bandwidth*100,1)}%${s.bandwidth<0.14?"":"（≥14% 不做）"}</b><br>
   <div style="display:flex;gap:8px;margin:8px 0">
     <div style="flex:1;background:#0f2a1c;border:1px solid #1f6b45;border-radius:10px;padding:8px;text-align:center">

@@ -183,7 +183,7 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
                          np.where(tp1_first, 0.3 * 0.8 + 0.7 * rest,
                                   final_r))
         exp_r_sum += float(r_out.sum())
-        finals.append(path[::100, -1])
+        finals.append(path[::10, -1])
     finals = np.concatenate(finals)
     return {"n_paths": n_paths, "horizon_days": horizon,
             "p_tp1_first": round(n_tp1_first / n_paths * 100, 1),
@@ -192,7 +192,10 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
             "exp_r": round(exp_r_sum / n_paths, 3),
             "ret_q10": round(float(np.quantile(finals, 0.1) - 1) * 100, 1),
             "ret_q50": round(float(np.quantile(finals, 0.5) - 1) * 100, 1),
-            "ret_q90": round(float(np.quantile(finals, 0.9) - 1) * 100, 1)}
+            "ret_q90": round(float(np.quantile(finals, 0.9) - 1) * 100, 1),
+            "curve": [[round(float(lvl - 1) * 100, 1),
+                       round(float((finals >= lvl).mean()) * 100, 1)]
+                      for lvl in np.arange(0.5, 2.01, 0.05)]}
 
 
 def evaluate(code, name, candles):
