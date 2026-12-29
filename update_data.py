@@ -185,12 +185,21 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
                          np.where(tp1_first, 0.3 * 0.8 + 0.7 * rest,
                                   final_r))
         exp_r_sum += float(r_out.sum())
-        finals.append(path[::10, -1])
-        maxs.append(path[::10].max(axis=1))
-        mins.append(path[::10].min(axis=1))
+        finals.append(path[:, -1])
+        maxs.append(path.max(axis=1))
+        mins.append(path.min(axis=1))
     finals = np.concatenate(finals)
     maxs = np.concatenate(maxs)
     mins = np.concatenate(mins)
+    maxs_sorted = np.sort(maxs)
+    mins_sorted = np.sort(mins)
+    curve = []
+    for lvl in np.arange(0.5, 2.005, 0.01):
+        if lvl >= 1:
+            prob = 1 - np.searchsorted(maxs_sorted, lvl, side="left") / len(maxs)
+        else:
+            prob = np.searchsorted(mins_sorted, lvl, side="right") / len(mins)
+        curve.append([round(float(lvl - 1) * 100, 1), round(float(prob) * 100, 1)])
     return {"n_paths": n_paths, "horizon_days": horizon,
             "p_tp1_first": round(n_tp1_first / n_paths * 100, 1),
             "p_stop_first": round(n_stop_first / n_paths * 100, 1),
@@ -199,11 +208,7 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
             "ret_q10": round(float(np.quantile(finals, 0.1) - 1) * 100, 1),
             "ret_q50": round(float(np.quantile(finals, 0.5) - 1) * 100, 1),
             "ret_q90": round(float(np.quantile(finals, 0.9) - 1) * 100, 1),
-            "curve": [[round(float(lvl - 1) * 100, 1),
-                       round(float((maxs >= lvl).mean()) * 100, 1)
-                       if lvl >= 1 else
-                       round(float((mins <= lvl).mean()) * 100, 1)]
-                      for lvl in np.arange(0.5, 2.01, 0.05)]}
+            "curve": curve}
 
 
 def evaluate(code, name, candles):

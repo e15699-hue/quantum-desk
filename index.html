@@ -69,9 +69,9 @@ function mcCurve(s){
   if(!s.mc||!s.mc.curve)return "";
   const dec=s.price>1000?0:2;
   return `<div style="margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:10px">
-  <b>拉價位看機率（100萬次模擬・90日後）</b>
+  <b>拉價位看機率（100萬次模擬・90日內曾經到達）</b>
   <div class="mcout" style="font-size:1.05em;margin:6px 0"></div>
-  <input class="mcslider" type="range" min="-50" max="100" step="1" value="0"
+  <input class="mcslider" type="range" min="-50" max="100" step="1" value="10"
     data-curve='${JSON.stringify(s.mc.curve)}' data-price="${s.price}" data-dec="${dec}"
     style="width:100%;height:32px" aria-label="拉動價位">
   <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:.82em">
