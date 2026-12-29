@@ -157,6 +157,8 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
     n_tp1_first = n_stop_first = n_tp2 = 0
     exp_r_sum = 0.0
     finals = []
+    maxs = []
+    mins = []
     for s in range(0, n_paths, chunk):
         r = rng.choice(rets, size=(chunk, horizon))
         path = np.exp(np.cumsum(r, axis=1))
@@ -184,7 +186,11 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
                                   final_r))
         exp_r_sum += float(r_out.sum())
         finals.append(path[::10, -1])
+        maxs.append(path[::10].max(axis=1))
+        mins.append(path[::10].min(axis=1))
     finals = np.concatenate(finals)
+    maxs = np.concatenate(maxs)
+    mins = np.concatenate(mins)
     return {"n_paths": n_paths, "horizon_days": horizon,
             "p_tp1_first": round(n_tp1_first / n_paths * 100, 1),
             "p_stop_first": round(n_stop_first / n_paths * 100, 1),
@@ -194,7 +200,9 @@ def monte_carlo(closes, stop_dist_pct, n_paths=1_000_000, horizon=90):
             "ret_q50": round(float(np.quantile(finals, 0.5) - 1) * 100, 1),
             "ret_q90": round(float(np.quantile(finals, 0.9) - 1) * 100, 1),
             "curve": [[round(float(lvl - 1) * 100, 1),
-                       round(float((finals >= lvl).mean()) * 100, 1)]
+                       round(float((maxs >= lvl).mean()) * 100, 1)
+                       if lvl >= 1 else
+                       round(float((mins <= lvl).mean()) * 100, 1)]
                       for lvl in np.arange(0.5, 2.01, 0.05)]}
 
 

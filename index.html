@@ -89,8 +89,8 @@ function bindMcSliders(){
       return curve[curve.length-1][1];}
     function show(){
       const pct=Number(el.value),lvl=price*(1+pct/100);
-      out.innerHTML="90日後至少到 <b>"+lvl.toLocaleString("en-US",{maximumFractionDigits:dec})+
-        "</b>（"+(pct>=0?"+":"")+pct+"%）機率：<b style='font-size:1.35em'>"+prob(pct).toFixed(1)+"%</b>";
+      out.innerHTML="90日內"+(pct>=0?"漲到":"跌到")+" <b>"+lvl.toLocaleString("en-US",{maximumFractionDigits:dec})+
+        "</b>（"+(pct>=0?"+":"")+pct+"%）的機率：<b style='font-size:1.35em'>"+prob(pct).toFixed(1)+"%</b>";
     }
     el.addEventListener("input",show);show();
   });
